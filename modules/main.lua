@@ -3,8 +3,8 @@ print("DSTPESM: Loading main module...")
 DSTPESM = _G.DSTPESM or {}
 DSTPESM.func = DSTPESM.func or {}
 DSTPESM.old = DSTPESM.old or {}
-DSTPESM.wid = DSTPESM.wid or{}
-DSTPESM.vals = DSTPESM.vals or{}
+DSTPESM.wid = DSTPESM.wid or {}
+DSTPESM.vals = DSTPESM.vals or {}
 
 -- Init
 if not DSTPESM.vals.first then
