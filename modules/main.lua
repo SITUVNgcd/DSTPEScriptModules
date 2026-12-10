@@ -1,7 +1,13 @@
 print("DSTPESM: Loading main module...")
 
+DSTPESM = _G.DSTPESM or {}
+DSTPESM.func = DSTPESM.func or {}
+DSTPESM.old = DSTPESM.old or {}
+DSTPESM.wid = DSTPESM.wid or{}
+DSTPESM.vals = DSTPESM.vals or{}
+
 -- Init
-if type(DSTPESM) ~= "table" then
+if not DSTPESM.vals.first then
   require("constants")
   require("util")
   Screen = require("widgets/screen")
@@ -12,11 +18,6 @@ if type(DSTPESM) ~= "table" then
   ImageButton = require("widgets/imagebutton")
   TextEdit = require("widgets/textedit")
   ConsoleScreen = require("screens/consolescreen" .. (IsMobile() and "_mobile" or ""))
-
-  DSTPESM = {}
-  DSTPESM.func = {}
-  DSTPESM.old = {}
-  DSTPESM.wid = {}
   
   SVNWidget = Widget("SVNWidget")
   SVNWidget:SetVAnchor(ANCHOR_MIDDLE)
@@ -25,13 +26,12 @@ if type(DSTPESM) ~= "table" then
   TheFrontEnd.screenroot:AddChild(SVNWidget)
   SVNWidget:MoveToFront()
   DSTPESM.wid.SVNWidget = SVNWidget
+  
+  DSTPESM.vals.first = true
 end
 
--- Reset
-if type(DSTPESM) == "table" then
-  SVNWidget:KillAllChildren()
-  SVNWidget:Show()
-end
+SVNWidget:KillAllChildren()
+SVNWidget:Show()
 
 SVNText = Text("Don't Starve Together Pocket Edition Script Modules loader")
 SVNText:SetHAnchor(ANCHOR_MIDDLE)
@@ -40,7 +40,7 @@ SVNText:SetPosition(0, RESOLUTION_Y * .4)
 SVNWidget:AddChild(SVNText)
 
 local SVNPrefix, SVNPrefixRoot, SVNPrefixPwd = "$", "^/", "^%.%.?/"
-local SVNRoot = "https://raw.githubusercontent.com/SITUVNgcd/DSTPEScriptModules/main/"
+local SVNRoot = "https://raw.githubusercontent.com/SITUVNgcd/DSTPEScriptModules/main/modules"
 
 -- Util
 function eq(a, b)
@@ -192,6 +192,16 @@ function clone(original, seen)
 end
 
 function namedFormat(str, vals)
+  if not str then return nil end
+  if not vals then return str end
+  if type(str) == "table" then
+    local res = {}
+    for k, v in pairs(str) do
+      res[k] = namedFormat(v, vals)
+    end
+    return res
+  end
+  str = tostring(str)
   return (string.gsub(str, "{(.-)}", function(key)
     return tostring(vals[key] or "{" .. key .. "}")
   end))
@@ -225,16 +235,27 @@ end
 
 -- Synchronous
 function queryUrl(url, method, data)
+  if type(url) ~= "string" then return nil, false, 0 end
   local body, success, code, done = nil
   TheSim:QueryServer(url, function(b, s, c)
     body, success, code, done = b, s, c, true
-  end, method or "GET", data)
+  end, method, data)
   while not done do
   end
   return body, success, code
 end
 
 function getUrl(url, method, data)
+  if type(url) == "table" then
+    local res
+    for k, v in pairs(url) do
+      res = getUrl(v, method, data)
+      if res then
+        return res, v
+      end
+    end
+  end
+  if type(url) ~= "string" then return nil end
   local body, ok, code = queryUrl(url, method, data)
   if body and ok and code >= 200 and code <= 299 then return body end
 end
@@ -245,17 +266,22 @@ local uris = {
   schemes = {
     situvn = {
       name = "situvn:{name}",
-      url = "https://raw.githubusercontent.com/SITUVNgcd/DSTPEScriptModules/main/{name}.lua",
+      urls = {
+        "https://raw.githubusercontent.com/SITUVNgcd/DSTPEScriptModules/main/modules.min/{name}.lua",
+        "https://raw.githubusercontent.com/SITUVNgcd/DSTPEScriptModules/main/modules/{name}.lua"
+      }
       group = {name = 1},
       patterns = {
         "^situvn:(.-)",
-        "^https?://github%.com/SITUVNgcd/DSTPEScriptModules/blob/main/(.-)",
-        "^https?://raw%.githubusercontent%.com/SITUVNgcd/DSTPEScriptModules/main/(.-)"
+        "^https?://github%.com/SITUVNgcd/DSTPEScriptModules/blob/main/modules/(.-)",
+        "^https?://github%.com/SITUVNgcd/DSTPEScriptModules/blob/main/modules.min/(.-)",
+        "^https?://raw%.githubusercontent%.com/SITUVNgcd/DSTPEScriptModules/main/modules/(.-)",
+        "^https?://raw%.githubusercontent%.com/SITUVNgcd/DSTPEScriptModules/main/modules.min/(.-)"
       }
     },
     github = {
       name = "github:{user}/{repo}/{branch}/{name}",
-      url = "https://raw.githubusercontent.com/{user}/{repo}/{branch}/{name}.lua",
+      urls = "https://raw.githubusercontent.com/{user}/{repo}/{branch}/{name}.lua",
       patterns = {
         "^github:(.-)/(.-)/(.-)/(.-)",
         "^https?://raw%.githubusercontent%.com/(.-)/(.-)/(.-)/(.-)",
@@ -264,7 +290,7 @@ local uris = {
     },
     gist = {
       name = "gist:{user}/{name}",
-      url = "https://gist.githubusercontent.com/{user}/{name}",
+      urls = "https://gist.githubusercontent.com/{user}/{name}",
       group = {user = 1, name = 2},
       patterns = {
         "^gist:(.-)/(.-)$",
@@ -274,7 +300,7 @@ local uris = {
     },
     gitlab = {
       name = "gitlab:{user}/{repo}/{branch}/{name}",
-      url = "https://gitlab.com/{user}/{repo}/-/raw/{branch}/{name}.lua",
+      urls = "https://gitlab.com/{user}/{repo}/-/raw/{branch}/{name}.lua",
       patterns = {
         "^gitlab:(.-)/(.-)/(.-)/(.-)",
         "^https?://gitlab%.com/(.-)/(.-)/(.-)/(.-)",
@@ -283,7 +309,7 @@ local uris = {
     },
     bitbucket = {
       name = "bitbucket:{user}/{repo}/{branch}/{name}",
-      url = "https://bitbucket.org/{user}/{repo}/raw/{branch}/{name}.lua",
+      urls = "https://bitbucket.org/{user}/{repo}/raw/{branch}/{name}.lua",
       patterns = {
         "^bitbucket:(.-)/(.-)/(.-)/(.-)",
         "^https?://bitbucket%.org/(.-)/(.-)/(.-)/(.-)",
@@ -292,7 +318,7 @@ local uris = {
     },
     http = {
       name = "{url}",
-      url = "{url}",
+      urls = "{url}",
       match = "^https?://",
       group = {url = 1},
       patterns = {
@@ -390,7 +416,7 @@ local function parseScheme(name, sch, grp)
   for k, v in pairs(pat) do
     vals = parsePattern(v)
     if vals then
-      return {name = sch.name, url = sch.url, vals = vals}
+      return {name = sch.name, urls = sch.urls, vals = vals}
     end
   end
 end
@@ -403,7 +429,7 @@ local function parseUri(name)
   for k, v in pairs(uris.schemes) do
     data = parseScheme(mame, v, grp)
     if data then
-      return {name = namedFormat(data.name, data.vals), url = namedFormat(data.url, data.vals)}
+      return {name = namedFormat(data.name, data.vals), urls = namedFormat(data.url, data.vals)}
     end
   end
 end
@@ -411,9 +437,9 @@ end
 -- OVERRIDE: REQUIRE
 local function loader(name)
   if not name then return end
-  local module, url = parseUri(name)
-  if not url then return end
-  local fnstr = getUrl(url)
+  local module, urls = parseUri(name)
+  if not urls then return end
+  local fnstr, url = getUrl(urls)
   if not fnstr then return end
   local fn, err = loadstring(fnstr, SVNPrefix .. module)
   if not fn then return end
