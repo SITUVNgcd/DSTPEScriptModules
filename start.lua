@@ -1,0 +1,1 @@
+local DSTPESM=[[https://raw.githubusercontent.com/SITUVNgcd/DSTPEScriptModules/main/modules/main.lua]]TheSim:QueryServer(DSTPESM,function(a,b,c)if b and a then ExecuteConsoleCommand(a)else print([[DSTPESM: Unable to load main module]])end end)
